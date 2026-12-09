@@ -1,0 +1,6 @@
+{
+  "name": "SprachWerk A1.1 — German Language Studio",
+  "description": "Interactive A1.1 German learning studio with native pronunciation audio, real-time speech articulation evaluation, and visual article and V2 sentence-structure grammar labs.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

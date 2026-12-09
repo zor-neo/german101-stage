@@ -1,0 +1,668 @@
+import type { SentencePattern, PhonemeDrill } from "../types/curriculum";
+
+export const SENTENCE_PATTERNS: SentencePattern[] = [
+  {
+    id: "pat-svo",
+    title: "Standard Statement (Subject First)",
+    mode: "statement_svo",
+    modeLabel: "V2 · Neutral Focus",
+    ruleSummary:
+      "The subject occupies Position 1 (Vorfeld). The conjugated verb sits firmly in Position 2, followed by time and the object.",
+    slots: [
+      { position: "Pos 1 · Vorfeld", label: "Subject", role: "subject", text: "Ich", gloss: "I" },
+      { position: "Pos 2 · Verb Anchor", label: "Conjugated Verb", role: "verb", text: "trinke", gloss: "drink" },
+      { position: "Pos 3 · Mittelfeld", label: "Time", role: "time", text: "heute", gloss: "today" },
+      { position: "Pos 4 · Object", label: "Accusative Object", role: "object", text: "einen Kaffee", gloss: "a coffee", gender: "m" },
+    ],
+  },
+  {
+    id: "pat-inv",
+    title: "Time-First Inversion (Emphasis on When)",
+    mode: "statement_inverted",
+    modeLabel: "V2 · Time Fronted",
+    ruleSummary:
+      "Moving 'Heute' to Position 1 pushes the subject 'ich' behind the verb into Position 3—because the conjugated verb NEVER leaves Position 2.",
+    slots: [
+      { position: "Pos 1 · Vorfeld", label: "Time (Fronted)", role: "time", text: "Heute", gloss: "today" },
+      { position: "Pos 2 · Verb Anchor", label: "Conjugated Verb", role: "verb", text: "trinke", gloss: "drink" },
+      { position: "Pos 3 · Mittelfeld", label: "Subject (Inverted)", role: "subject", text: "ich", gloss: "I" },
+      { position: "Pos 4 · Object", label: "Accusative Object", role: "object", text: "einen Kaffee", gloss: "a coffee", gender: "m" },
+    ],
+  },
+  {
+    id: "pat-yn",
+    title: "Yes / No Question (Verb-First V1)",
+    mode: "yes_no_v1",
+    modeLabel: "V1 · Yes/No Question",
+    ruleSummary:
+      "To ask a Yes/No question, drop the Vorfeld slot and place the conjugated verb directly in Position 1.",
+    slots: [
+      { position: "Pos 1 · Verb Fronted", label: "Conjugated Verb", role: "verb", text: "Trinkst", gloss: "do you drink" },
+      { position: "Pos 2 · Subject", label: "Subject", role: "subject", text: "du", gloss: "you" },
+      { position: "Pos 3 · Mittelfeld", label: "Time", role: "time", text: "heute", gloss: "today" },
+      { position: "Pos 4 · Object", label: "Accusative Object", role: "object", text: "einen Kaffee?", gloss: "a coffee?", gender: "m" },
+    ],
+  },
+  {
+    id: "pat-w",
+    title: "W-Question (Open Information)",
+    mode: "w_question",
+    modeLabel: "V2 · W-Frage",
+    ruleSummary:
+      "Question words (Was, Wann, Wo, Wie) take Position 1, keeping the conjugated verb anchored in Position 2.",
+    slots: [
+      { position: "Pos 1 · Question Word", label: "W-Word", role: "question", text: "Wann", gloss: "when" },
+      { position: "Pos 2 · Verb Anchor", label: "Conjugated Verb", role: "verb", text: "trinkst", gloss: "drink" },
+      { position: "Pos 3 · Subject", label: "Subject", role: "subject", text: "du", gloss: "you" },
+      { position: "Pos 4 · Object", label: "Accusative Object", role: "object", text: "einen Kaffee?", gloss: "a coffee?", gender: "m" },
+    ],
+  },
+];
+
+export interface ClauseBuilderPreset {
+  id: string;
+  label: string;
+  vorfeldOptions: Array<{ text: string; role: "subject" | "time" | "place" | "question"; gloss: string }>;
+  verbOptions: Array<{ text: string; subject: string; gloss: string }>;
+  objectOptions: Array<{ text: string; gender: "m" | "f" | "n" | "pl"; gloss: string }>;
+}
+
+export const SENTENCE_SCENARIOS = [
+  {
+    id: "sc-cafe",
+    label: "In the Café",
+    subjects: [
+      { text: "Ich", verbEnd: "e", verbForm: "trinke", habenForm: "habe", moechteForm: "möchte", gloss: "I" },
+      { text: "Du", verbEnd: "st", verbForm: "trinkst", habenForm: "hast", moechteForm: "möchtest", gloss: "you" },
+      { text: "Sie", verbEnd: "en", verbForm: "trinken", habenForm: "haben", moechteForm: "möchten", gloss: "you (formal)" },
+      { text: "Wir", verbEnd: "en", verbForm: "trinken", habenForm: "haben", moechteForm: "möchten", gloss: "we" },
+    ],
+    verbs: [
+      { id: "trinken", base: "trinken", gloss: "drink" },
+      { id: "moechten", base: "möchten", gloss: "would like" },
+      { id: "haben", base: "haben", gloss: "have" },
+    ],
+    times: [
+      { text: "heute", gloss: "today" },
+      { text: "jetzt", gloss: "now" },
+      { text: "am Morgen", gloss: "in the morning" },
+    ],
+    objects: [
+      { text: "einen Kaffee", nominative: "der Kaffee", gender: "m" as const, gloss: "a coffee (Acc. M)" },
+      { text: "eine Brezel", nominative: "die Brezel", gender: "f" as const, gloss: "a pretzel (Acc. F)" },
+      { text: "ein Wasser", nominative: "das Wasser", gender: "n" as const, gloss: "a water (Acc. N)" },
+      { text: "keinen Tee", nominative: "der Tee", gender: "m" as const, gloss: "no tea (Neg. M)" },
+    ],
+  },
+  {
+    id: "sc-study",
+    label: "Daily Study",
+    subjects: [
+      { text: "Ich", verbEnd: "e", verbForm: "lerne", habenForm: "brauche", moechteForm: "kaufe", gloss: "I" },
+      { text: "Du", verbEnd: "st", verbForm: "lernst", habenForm: "brauchst", moechteForm: "kaufst", gloss: "you" },
+      { text: "Sie", verbEnd: "en", verbForm: "lernen", habenForm: "brauchen", moechteForm: "kaufen", gloss: "you (formal)" },
+      { text: "Wir", verbEnd: "en", verbForm: "lernen", habenForm: "brauchen", moechteForm: "kaufen", gloss: "we" },
+    ],
+    verbs: [
+      { id: "lernen", base: "lernen", gloss: "learn" },
+      { id: "brauchen", base: "brauchen", gloss: "need" },
+      { id: "kaufen", base: "kaufen", gloss: "buy" },
+    ],
+    times: [
+      { text: "jeden Tag", gloss: "every day" },
+      { text: "am Abend", gloss: "in the evening" },
+      { text: "im Kurs", gloss: "in class" },
+    ],
+    objects: [
+      { text: "einen Satz", nominative: "der Satz", gender: "m" as const, gloss: "a sentence (Acc. M)" },
+      { text: "eine Sprache", nominative: "die Sprache", gender: "f" as const, gloss: "a language (Acc. F)" },
+      { text: "ein Buch", nominative: "das Buch", gender: "n" as const, gloss: "a book (Acc. N)" },
+      { text: "die Wörter", nominative: "die Wörter", gender: "pl" as const, gloss: "the words (PL)" },
+    ],
+  },
+];
+
+export const A1_1_PHONEME_DRILLS: PhonemeDrill[] = [
+  {
+    id: "ph-ch",
+    symbol: "ch (ich vs. ach)",
+    ipa: "[ç] / [x]",
+    title: "Soft Palatal vs. Back Velar ch",
+    mouthGuide:
+      "After i, e, ä, ö, ü, or consonants, release air over a raised mid-tongue [ç] (ich, Bücher). After a, o, u, au, move the friction gently back [x] (Buch, acht).",
+    contrastNote: "Never pronounce 'ich' like English 'ish' or 'ick'. Smile slightly as you whisper 'h' in 'huge'.",
+    sampleWords: [
+      { de: "ich", ipa: "/ɪç/", en: "I" },
+      { de: "möchte", ipa: "/ˈmœçtə/", en: "would like" },
+      { de: "Buch", ipa: "/buːx/", en: "book" },
+      { de: "acht", ipa: "/axt/", en: "eight" },
+    ],
+  },
+  {
+    id: "ph-umlaut-u",
+    symbol: "ü / ö",
+    ipa: "[yː / ʏ] & [øː / œ]",
+    title: "Rounded Front Umlauts",
+    mouthGuide:
+      "For ü, place your tongue for 'ee' (see) and tightly round your lips as for 'oo'. For ö, place your tongue for 'ay' and round your lips to an 'o'.",
+    contrastNote: "Hold the tongue position completely still while rounding only the lips—do not glide back to 'oo'.",
+    sampleWords: [
+      { de: "München", ipa: "/ˈmʏnçn̩/", en: "Munich" },
+      { de: "Bücher", ipa: "/ˈbyːçɐ/", en: "books" },
+      { de: "Brötchen", ipa: "/ˈbʁøːtçən/", en: "bread roll" },
+      { de: "schön", ipa: "/ʃøːn/", en: "beautiful" },
+    ],
+  },
+  {
+    id: "ph-diphthongs",
+    symbol: "ei vs. ie",
+    ipa: "[aɪ̯] vs. [iː]",
+    title: "The Mirror Diphthong Trap",
+    mouthGuide:
+      "Look at the SECOND letter as your clue: 'ei' sounds like English 'eye' (/aɪ̯/), whereas 'ie' is always a pure, long 'ee' (/iː/).",
+    contrastNote: "Contrast 'ein' (/aɪ̯n/, one) with 'Sie' (/ziː/, you) and 'Wien' (/viːn/, Vienna).",
+    sampleWords: [
+      { de: "ein", ipa: "/aɪ̯n/", en: "a / one" },
+      { de: "heiße", ipa: "/ˈhaɪ̯sə/", en: "am called" },
+      { de: "wie", ipa: "/viː/", en: "how" },
+      { de: "die", ipa: "/diː/", en: "the (F/PL)" },
+    ],
+  },
+  {
+    id: "ph-clusters",
+    symbol: "z / sp / st",
+    ipa: "[ts] / [ʃp] / [ʃt]",
+    title: "Crisp Consonant Clusters",
+    mouthGuide:
+      "German 'z' and 'tz' always sound like 'ts' in 'cats'. At the start of a word or stem, 'sp' and 'st' add an 'sh' sound: 'shp' and 'sht'.",
+    contrastNote: "Avoid soft English 'z' in 'Zug' or 'Zeit'—start firmly with a 't' closure before releasing the 's'.",
+    sampleWords: [
+      { de: "Zeit", ipa: "/tsaɪ̯t/", en: "time" },
+      { de: "Zug", ipa: "/tsuːk/", en: "train" },
+      { de: "Sprache", ipa: "/ˈʃpʁaːxə/", en: "language" },
+      { de: "Stuhl", ipa: "/ʃtuːl/", en: "chair" },
+    ],
+  },
+  {
+    id: "ph-v-w-th",
+    symbol: "v / w / th",
+    ipa: "[f] / [v] / [t]",
+    title: "German v, w, and Loanword th",
+    mouthGuide:
+      "German 'v' in native words (Vater, vier, ver-) sounds like English 'f' [f]. German 'w' (Wasser, wie) sounds like English 'v' [v]. Written 'th' (Thema, Theater) is ALWAYS a plain crisp 't' [t]—never English 'th'.",
+    contrastNote: "Watch spelling vs. sound: 'Spaghetti' keeps silent 'h' after 'g' (/ʃpaˈɡɛti/), and 'Beispiel' keeps 'ei' (/aɪ̯/) + 'ie' (/iː/).",
+    sampleWords: [
+      { de: "Vater", ipa: "/ˈfaːtɐ/", en: "father (v = f)" },
+      { de: "Wasser", ipa: "/ˈvasɐ/", en: "water (w = v)" },
+      { de: "Thema", ipa: "/ˈteːma/", en: "topic (th = t)" },
+      { de: "Beispiel", ipa: "/ˈbaɪ̯ʃpiːl/", en: "example" },
+    ],
+  },
+  {
+    id: "ph-diphthongs-au-eu",
+    symbol: "au / eu / äu",
+    ipa: "[aʊ̯] / [ɔɪ̯]",
+    title: "Rounding Diphthongs (Haus, heute, Häuser)",
+    mouthGuide:
+      "German 'au' glides from open 'ah' to 'oo' like English 'house' (Haus, kaufen). Both 'eu' and 'äu' share the exact same sound [ɔɪ̯], similar to 'oy' in 'boy' (Euro, heute, Häuser).",
+    contrastNote: "Notice singular/plural vowel pairs: der Baum -> die Bäume (/aʊ̯/ -> /ɔɪ̯/).",
+    sampleWords: [
+      { de: "kaufen", ipa: "/ˈkaʊ̯fn̩/", en: "to buy" },
+      { de: "heute", ipa: "/ˈhɔɪ̯tə/", en: "today" },
+      { de: "Häuser", ipa: "/ˈhɔɪ̯zɐ/", en: "houses" },
+      { de: "Regen", ipa: "/ˈʁeːɡn̩/", en: "rain (long e)" },
+    ],
+  },
+];
+
+export const ARTICLE_GENDER_RULES = [
+  {
+    gender: "m" as const,
+    article: "der",
+    accusative: "den",
+    dative: "dem",
+    indefinite: "ein / einen",
+    negation: "kein / keinen",
+    label: "M · Masculine",
+    colorHex: "#0284C7",
+    bgClass: "bg-[#0284C7]/10 text-[#0369A1] border-[#0284C7]/25",
+    cues: [
+      "Male people, days, months, seasons & compass directions (der Mann, der Montag, der Norden)",
+      "Weather & alcoholic drinks (der Regen, der Schnee, der Wein — exception: das Bier)",
+      "Endings -ling, -or, -us, -ant, -ich, -ist, -er (der Elefant, der Motor, der Teppich, der Job)",
+    ],
+  },
+  {
+    gender: "f" as const,
+    article: "die",
+    accusative: "die",
+    dative: "der",
+    indefinite: "eine",
+    negation: "keine",
+    label: "F · Feminine",
+    colorHex: "#DC2626",
+    bgClass: "bg-[#DC2626]/10 text-[#B91C1C] border-[#DC2626]/25",
+    cues: [
+      "All nouns in -ung, -heit, -keit, -schaft, -ei, -tion, -ik, -tät (die Wohnung, die Zeitung)",
+      "Female people & -in jobs (die Frau, die Lehrerin) and most flowers/fruits (die Rose, die Limone)",
+      "Most nouns ending in -e (die Lampe, die Tasse, die Klasse, die Sprache)",
+    ],
+  },
+  {
+    gender: "n" as const,
+    article: "das",
+    accusative: "das",
+    dative: "dem",
+    indefinite: "ein",
+    negation: "kein",
+    label: "N · Neuter",
+    colorHex: "#059669",
+    bgClass: "bg-[#059669]/10 text-[#047857] border-[#059669]/25",
+    cues: [
+      "All diminutives in -chen or -lein (das Brötchen, das Mädchen, das Kindlein)",
+      "Nominalized verbs, colors & most metals (das Essen, das Blau, das Gold, das Silber)",
+      "Endings -ment, -um, -tum, -o, -ma, -ett, and young beings (das Instrument, das Kind, das Baby)",
+    ],
+  },
+  {
+    gender: "pl" as const,
+    article: "die",
+    accusative: "die",
+    dative: "den (+n)",
+    indefinite: "— (no ein)",
+    negation: "keine",
+    label: "PL · Plural",
+    colorHex: "#D97706",
+    bgClass: "bg-[#D97706]/10 text-[#B45309] border-[#D97706]/25",
+    cues: [
+      "Every plural noun uses 'die' in Nominative AND Accusative (Ich kaufe die Bücher)",
+      "Common endings: -e (die Tische), -n/-en (die Lampen), -er + Umlaut (die Bücher), -s (die Büros)",
+      "Dative plural uses 'den' and adds -n to the noun if possible (mit meinen Kindern)",
+    ],
+  },
+];
+
+export const POSSESSIVE_MATRIX = [
+  {
+    owner: "ich",
+    gloss: "my",
+    nom: { m: "mein", f: "meine", n: "mein", pl: "meine" },
+    akk: { m: "meinen", f: "meine", n: "mein", pl: "meine" },
+    dat: { m: "meinem", f: "meiner", n: "meinem", pl: "meinen" },
+  },
+  {
+    owner: "du",
+    gloss: "your (sg.)",
+    nom: { m: "dein", f: "deine", n: "dein", pl: "deine" },
+    akk: { m: "deinen", f: "deine", n: "dein", pl: "deine" },
+    dat: { m: "deinem", f: "deiner", n: "deinem", pl: "deinen" },
+  },
+  {
+    owner: "er / es",
+    gloss: "his / its",
+    nom: { m: "sein", f: "seine", n: "sein", pl: "seine" },
+    akk: { m: "seinen", f: "seine", n: "sein", pl: "seine" },
+    dat: { m: "seinem", f: "seiner", n: "seinem", pl: "seinen" },
+  },
+  {
+    owner: "sie (sg.)",
+    gloss: "her",
+    nom: { m: "ihr", f: "ihre", n: "ihr", pl: "ihre" },
+    akk: { m: "ihren", f: "ihre", n: "ihr", pl: "ihre" },
+    dat: { m: "ihrem", f: "ihrer", n: "ihrem", pl: "ihren" },
+  },
+  {
+    owner: "wir",
+    gloss: "our",
+    nom: { m: "unser", f: "unsere", n: "unser", pl: "unsere" },
+    akk: { m: "unseren", f: "unsere", n: "unser", pl: "unsere" },
+    dat: { m: "unserem", f: "unserer", n: "unserem", pl: "unseren" },
+  },
+  {
+    owner: "ihr",
+    gloss: "your (pl.)",
+    nom: { m: "euer", f: "eure", n: "euer", pl: "eure" },
+    akk: { m: "euren", f: "eure", n: "euer", pl: "eure" },
+    dat: { m: "eurem", f: "eurer", n: "eurem", pl: "euren" },
+  },
+  {
+    owner: "sie (pl.) / Sie",
+    gloss: "their / Your",
+    nom: { m: "ihr / Ihr", f: "ihre / Ihre", n: "ihr / Ihr", pl: "ihre / Ihre" },
+    akk: { m: "ihren / Ihren", f: "ihre / Ihre", n: "ihr / Ihr", pl: "ihre / Ihre" },
+    dat: { m: "ihrem / Ihrem", f: "ihrer / Ihrer", n: "ihrem / Ihrem", pl: "ihren / Ihren" },
+  },
+];
+
+import type { ClockTimeItem, PrepositionGroup, VerbConjugationEntry } from "../types/curriculum";
+
+export const VERB_CONJUGATIONS: VerbConjugationEntry[] = [
+  {
+    infinitive: "sein",
+    meaning: "to be",
+    group: "irregular",
+    note: "Core irregular verb — memorize all forms.",
+    forms: { ich: "bin", du: "bist", erSieEs: "ist", wir: "sind", ihr: "seid", sieSie: "sind" },
+    exampleDe: "Wir sind heute in Berlin.",
+    exampleEn: "We are in Berlin today.",
+  },
+  {
+    infinitive: "haben",
+    meaning: "to have",
+    group: "irregular",
+    note: "Drops the 'b' in du hast and er/sie/es hat.",
+    forms: { ich: "habe", du: "hast", erSieEs: "hat", wir: "haben", ihr: "habt", sieSie: "haben" },
+    exampleDe: "Hast du heute Zeit?",
+    exampleEn: "Do you have time today?",
+  },
+  {
+    infinitive: "gehen",
+    meaning: "to go / walk",
+    group: "regular",
+    note: "Standard endings: -e, -st, -t, -en, -t, -en.",
+    forms: { ich: "gehe", du: "gehst", erSieEs: "geht", wir: "gehen", ihr: "geht", sieSie: "gehen" },
+    exampleDe: "Ich gehe um sieben Uhr zur Arbeit.",
+    exampleEn: "I go to work at seven o'clock.",
+  },
+  {
+    infinitive: "arbeiten",
+    meaning: "to work",
+    group: "regular",
+    note: "Stems ending in -t or -d insert -e- before -st/-t (du arbeitest, er arbeitet).",
+    forms: { ich: "arbeite", du: "arbeitest", erSieEs: "arbeitet", wir: "arbeiten", ihr: "arbeitet", sieSie: "arbeiten" },
+    exampleDe: "Er arbeitet am Montag im Büro.",
+    exampleEn: "He works in the office on Monday.",
+  },
+  {
+    infinitive: "essen",
+    meaning: "to eat",
+    group: "stem_changing",
+    note: "Stem vowel e -> i in du/er/sie/es (du isst, er isst).",
+    forms: { ich: "esse", du: "isst", erSieEs: "isst", wir: "essen", ihr: "esst", sieSie: "essen" },
+    exampleDe: "Sie isst gern ein Brötchen.",
+    exampleEn: "She likes eating a bread roll.",
+  },
+  {
+    infinitive: "sprechen",
+    meaning: "to speak",
+    group: "stem_changing",
+    note: "Stem vowel e -> i in du sprichst, er/sie/es spricht.",
+    forms: { ich: "spreche", du: "sprichst", erSieEs: "spricht", wir: "sprechen", ihr: "sprecht", sieSie: "sprechen" },
+    exampleDe: "Er spricht schon gut Deutsch.",
+    exampleEn: "He already speaks German well.",
+  },
+  {
+    infinitive: "nehmen",
+    meaning: "to take",
+    group: "stem_changing",
+    note: "Stem changes to nimm- in du nimmst, er/sie/es nimmt.",
+    forms: { ich: "nehme", du: "nimmst", erSieEs: "nimmt", wir: "nehmen", ihr: "nehmt", sieSie: "nehmen" },
+    exampleDe: "Ich nehme eine Tasse Kaffee.",
+    exampleEn: "I will take a cup of coffee.",
+  },
+  {
+    infinitive: "fahren",
+    meaning: "to drive / travel",
+    group: "stem_changing",
+    note: "Stem vowel a -> ä in du fährst, er/sie/es fährt.",
+    forms: { ich: "fahre", du: "fährst", erSieEs: "fährt", wir: "fahren", ihr: "fahrt", sieSie: "fahren" },
+    exampleDe: "Der Zug fährt um zehn Uhr ab.",
+    exampleEn: "The train departs at ten o'clock.",
+  },
+  {
+    infinitive: "lesen",
+    meaning: "to read",
+    group: "stem_changing",
+    note: "Stem vowel e -> ie in du liest, er/sie/es liest.",
+    forms: { ich: "lese", du: "liest", erSieEs: "liest", wir: "lesen", ihr: "lest", sieSie: "lesen" },
+    exampleDe: "Sie liest jeden Morgen die Zeitung.",
+    exampleEn: "She reads the newspaper every morning.",
+  },
+  {
+    infinitive: "aufstehen",
+    meaning: "to get up",
+    group: "separable",
+    separablePrefix: "auf",
+    note: "Prefix 'auf' moves to the end of the main clause.",
+    forms: { ich: "stehe ... auf", du: "stehst ... auf", erSieEs: "steht ... auf", wir: "stehen ... auf", ihr: "steht ... auf", sieSie: "stehen ... auf" },
+    exampleDe: "Um sechs Uhr stehe ich auf.",
+    exampleEn: "At six o'clock I get up.",
+  },
+  {
+    infinitive: "einkaufen",
+    meaning: "to shop",
+    group: "separable",
+    separablePrefix: "ein",
+    note: "Prefix 'ein' splits off to the end: Ich kaufe heute ein.",
+    forms: { ich: "kaufe ... ein", du: "kaufst ... ein", erSieEs: "kauft ... ein", wir: "kaufen ... ein", ihr: "kauft ... ein", sieSie: "kaufen ... ein" },
+    exampleDe: "Wir kaufen am Samstag ein.",
+    exampleEn: "We go shopping on Saturday.",
+  },
+  {
+    infinitive: "anziehen",
+    meaning: "to put on / dress",
+    group: "separable",
+    separablePrefix: "an",
+    note: "Corrected daily routine form: 'Danach ziehe ich mich an.' (never omit 'an').",
+    forms: { ich: "ziehe ... an", du: "ziehst ... an", erSieEs: "zieht ... an", wir: "ziehen ... an", ihr: "zieht ... an", sieSie: "ziehen ... an" },
+    exampleDe: "Danach ziehe ich mich an.",
+    exampleEn: "Afterwards I get dressed.",
+  },
+  {
+    infinitive: "fernsehen",
+    meaning: "to watch TV",
+    group: "separable",
+    separablePrefix: "fern",
+    note: "Combines separable prefix 'fern' + stem change e -> ie (du siehst ... fern).",
+    forms: { ich: "sehe ... fern", du: "siehst ... fern", erSieEs: "sieht ... fern", wir: "sehen ... fern", ihr: "seht ... fern", sieSie: "sehen ... fern" },
+    exampleDe: "Ab zwanzig Uhr sehe ich fern.",
+    exampleEn: "From 8 PM on I watch TV.",
+  },
+  {
+    infinitive: "können",
+    meaning: "can / be able to",
+    group: "modal",
+    note: "Modal verb: ich & er/sie/es share the exact same form ('kann'), infinitive goes to the end.",
+    forms: { ich: "kann", du: "kannst", erSieEs: "kann", wir: "können", ihr: "könnt", sieSie: "können" },
+    exampleDe: "Ich kann schon ein bisschen Deutsch sprechen.",
+    exampleEn: "I can already speak a little German.",
+  },
+  {
+    infinitive: "müssen",
+    meaning: "must / have to",
+    group: "modal",
+    note: "Modal verb expressing necessity.",
+    forms: { ich: "muss", du: "musst", erSieEs: "muss", wir: "müssen", ihr: "müsst", sieSie: "müssen" },
+    exampleDe: "Du musst heute früh arbeiten.",
+    exampleEn: "You have to work early today.",
+  },
+  {
+    infinitive: "dürfen",
+    meaning: "may / be allowed to",
+    group: "modal",
+    note: "Modal verb for permission.",
+    forms: { ich: "darf", du: "darfst", erSieEs: "darf", wir: "dürfen", ihr: "dürft", sieSie: "dürfen" },
+    exampleDe: "Darf ich hier sitzen?",
+    exampleEn: "May I sit here?",
+  },
+  {
+    infinitive: "wollen",
+    meaning: "to want to",
+    group: "modal",
+    note: "Modal verb for clear intention.",
+    forms: { ich: "will", du: "willst", erSieEs: "will", wir: "wollen", ihr: "wollt", sieSie: "wollen" },
+    exampleDe: "Wir wollen nach München fahren.",
+    exampleEn: "We want to travel to Munich.",
+  },
+  {
+    infinitive: "sollen",
+    meaning: "should / supposed to",
+    group: "modal",
+    note: "Modal verb for duty or advice.",
+    forms: { ich: "soll", du: "sollst", erSieEs: "soll", wir: "sollen", ihr: "sollt", sieSie: "sollen" },
+    exampleDe: "Was soll ich kaufen?",
+    exampleEn: "What should I buy?",
+  },
+  {
+    infinitive: "mögen",
+    meaning: "to like",
+    group: "modal",
+    note: "For polite requests at A1.1, use 'möchte' (would like).",
+    forms: { ich: "mag", du: "magst", erSieEs: "mag", wir: "mögen", ihr: "mögt", sieSie: "mögen" },
+    exampleDe: "Ich mag Kaffee ohne Zucker.",
+    exampleEn: "I like coffee without sugar.",
+  },
+];
+
+export const PREFIX_CATEGORIES = [
+  {
+    type: "Trennbar (Separable)",
+    rule: "Prefix carries stress and splits to the end of main clauses.",
+    items: [
+      { prefix: "ab-", example: "abfahren", gloss: "depart" },
+      { prefix: "an-", example: "anfangen", gloss: "begin" },
+      { prefix: "auf-", example: "aufstehen", gloss: "get up" },
+      { prefix: "aus-", example: "ausschalten", gloss: "switch off" },
+      { prefix: "ein-", example: "einkaufen", gloss: "shop" },
+      { prefix: "mit-", example: "mitmachen", gloss: "join in" },
+      { prefix: "nach-", example: "nachdenken", gloss: "think over" },
+      { prefix: "zurück-", example: "zurückkommen", gloss: "come back" },
+    ],
+  },
+  {
+    type: "Untrennbar (Inseparable)",
+    rule: "Prefix is unstressed and NEVER splits from the verb.",
+    items: [
+      { prefix: "be-", example: "beenden", gloss: "finish" },
+      { prefix: "emp-", example: "empfehlen", gloss: "recommend" },
+      { prefix: "ent-", example: "entfernen", gloss: "remove" },
+      { prefix: "er-", example: "erklären", gloss: "explain" },
+      { prefix: "ge-", example: "gehören", gloss: "belong" },
+      { prefix: "miss-", example: "missverstehen", gloss: "misunderstand" },
+      { prefix: "ver-", example: "verstehen", gloss: "understand" },
+      { prefix: "zer-", example: "zerlegen", gloss: "dismantle" },
+    ],
+  },
+];
+
+export const PREPOSITION_GROUPS: PrepositionGroup[] = [
+  {
+    id: "accusative",
+    title: "Accusative Prepositions",
+    rule: "Always require Accusative (masculine der -> den, ein -> einen).",
+    items: [
+      { de: "für", en: "for", exampleDe: "Das Buch ist für meinen Vater." },
+      { de: "durch", en: "through", exampleDe: "Wir gehen durch den Park." },
+      { de: "bis", en: "until / up to", exampleDe: "Bis morgen um acht!" },
+      { de: "gegen", en: "against / around", exampleDe: "Ich komme gegen sechs Uhr." },
+      { de: "ohne", en: "without", exampleDe: "Ich trinke Kaffee ohne Zucker." },
+      { de: "um", en: "at (time) / around", exampleDe: "Der Kurs beginnt um neun Uhr." },
+    ],
+  },
+  {
+    id: "dative",
+    title: "Dative Prepositions",
+    rule: "Always require Dative (der/das -> dem, die -> der, plural -> den + -n).",
+    items: [
+      { de: "aus", en: "from / out of", exampleDe: "Ich komme aus Deutschland." },
+      { de: "bei", en: "at / near", exampleDe: "Ich wohne bei meiner Familie." },
+      { de: "mit", en: "with / by", exampleDe: "Ich fahre mit dem Zug." },
+      { de: "nach", en: "after / to (cities)", exampleDe: "Nach der Arbeit gehe ich nach Hause." },
+      { de: "seit", en: "since / for", exampleDe: "Ich lerne seit einem Monat Deutsch." },
+      { de: "von", en: "from / of", exampleDe: "Von zwölf bis eins habe ich Pause." },
+      { de: "zu", en: "to", exampleDe: "Ich gehe zu Fuß zur Arbeit." },
+      { de: "gegenüber", en: "opposite", exampleDe: "Das Café ist gegenüber dem Bahnhof." },
+    ],
+  },
+  {
+    id: "two_way",
+    title: "Two-Way Prepositions (Wechselpräpositionen)",
+    rule: "Static location (Wo?) -> Dative. Movement toward a destination (Wohin?) -> Accusative.",
+    items: [
+      { de: "in", en: "in / into", exampleDe: "Ich bin im (in dem) Büro. / Ich gehe ins Kino." },
+      { de: "an", en: "at / on (vertical)", exampleDe: "Das Bild hängt an der Wand." },
+      { de: "auf", en: "on (horizontal)", exampleDe: "Das Buch liegt auf dem Tisch." },
+      { de: "unter", en: "under", exampleDe: "Die Tasche steht unter dem Stuhl." },
+      { de: "über", en: "over / above", exampleDe: "Die Lampe hängt über dem Tisch." },
+      { de: "vor / hinter", en: "in front of / behind", exampleDe: "Der Bus hält vor dem Haus." },
+      { de: "neben / zwischen", en: "next to / between", exampleDe: "Der Stuhl steht neben dem Tisch." },
+    ],
+  },
+];
+
+export const GERMAN_NUMBERS_CARDS = [
+  { n: 1, de: "eins", ordinal: "erste" },
+  { n: 2, de: "zwei", ordinal: "zweite" },
+  { n: 3, de: "drei", ordinal: "dritte" },
+  { n: 4, de: "vier", ordinal: "vierte" },
+  { n: 5, de: "fünf", ordinal: "fünfte" },
+  { n: 6, de: "sechs", ordinal: "sechste" },
+  { n: 7, de: "sieben", ordinal: "siebte" },
+  { n: 8, de: "acht", ordinal: "achte" },
+  { n: 9, de: "neun", ordinal: "neunte" },
+  { n: 10, de: "zehn", ordinal: "zehnte" },
+  { n: 11, de: "elf", ordinal: "elfte" },
+  { n: 12, de: "zwölf", ordinal: "zwölfte" },
+  { n: 13, de: "dreizehn", ordinal: "dreizehnte" },
+  { n: 14, de: "vierzehn", ordinal: "vierzehnte" },
+  { n: 15, de: "fünfzehn", ordinal: "fünfzehnte" },
+  { n: 16, de: "sechzehn", ordinal: "sechzehnte" },
+  { n: 17, de: "siebzehn", ordinal: "siebzehnte" },
+  { n: 18, de: "achtzehn", ordinal: "achtzehnte" },
+  { n: 19, de: "neunzehn", ordinal: "neunzehnte" },
+  { n: 20, de: "zwanzig", ordinal: "zwanzigste" },
+  { n: 30, de: "dreißig", ordinal: "dreißigste" },
+  { n: 40, de: "vierzig", ordinal: "vierzigste" },
+  { n: 50, de: "fünfzig", ordinal: "fünfzigste" },
+  { n: 60, de: "sechzig", ordinal: "sechzigste" },
+  { n: 70, de: "siebzig", ordinal: "siebzigste" },
+  { n: 80, de: "achtzig", ordinal: "achtzigste" },
+  { n: 90, de: "neunzig", ordinal: "neunzigste" },
+  { n: 100, de: "(ein)hundert", ordinal: "hundertste" },
+];
+
+export const CLOCK_TIMES: ClockTimeItem[] = [
+  { id: "t-800", digital: "08:00", hourAngle: 240, minuteAngle: 0, germanFormal: "acht Uhr", germanColloquial: "acht Uhr", english: "8:00" },
+  { id: "t-1105", digital: "11:05", hourAngle: 332.5, minuteAngle: 30, germanFormal: "elf Uhr fünf", germanColloquial: "fünf nach elf", english: "11:05" },
+  { id: "t-310", digital: "03:10", hourAngle: 95, minuteAngle: 60, germanFormal: "drei Uhr zehn", germanColloquial: "zehn nach drei", english: "3:10" },
+  { id: "t-1015", digital: "10:15", hourAngle: 307.5, minuteAngle: 90, germanFormal: "zehn Uhr fünfzehn", germanColloquial: "Viertel nach zehn", english: "10:15" },
+  { id: "t-620", digital: "06:20", hourAngle: 190, minuteAngle: 120, germanFormal: "sechs Uhr zwanzig", germanColloquial: "zwanzig nach sechs", english: "6:20" },
+  { id: "t-725", digital: "07:25", hourAngle: 222.5, minuteAngle: 150, germanFormal: "sieben Uhr fünfundzwanzig", germanColloquial: "fünf vor halb acht", english: "7:25" },
+  { id: "t-130", digital: "01:30", hourAngle: 45, minuteAngle: 180, germanFormal: "ein Uhr dreißig", germanColloquial: "halb zwei", english: "1:30" },
+  { id: "t-1235", digital: "12:35", hourAngle: 17.5, minuteAngle: 210, germanFormal: "zwölf Uhr fünfunddreißig", germanColloquial: "fünf nach halb eins", english: "12:35" },
+  { id: "t-340", digital: "03:40", hourAngle: 110, minuteAngle: 240, germanFormal: "drei Uhr vierzig", germanColloquial: "zwanzig vor vier", english: "3:40" },
+  { id: "t-745", digital: "07:45", hourAngle: 232.5, minuteAngle: 270, germanFormal: "sieben Uhr fünfundvierzig", germanColloquial: "Viertel vor acht", english: "7:45" },
+  { id: "t-550", digital: "05:50", hourAngle: 175, minuteAngle: 300, germanFormal: "fünf Uhr fünfzig", germanColloquial: "zehn vor sechs", english: "5:50" },
+  { id: "t-1155", digital: "11:55", hourAngle: 357.5, minuteAngle: 330, germanFormal: "elf Uhr fünfundfünfzig", germanColloquial: "fünf vor zwölf", english: "11:55" },
+];
+
+export const COLOR_PALETTE_VOCAB = [
+  { de: "schwarz", en: "black", hex: "#0F172A" },
+  { de: "rot", en: "red", hex: "#DC2626" },
+  { de: "gelb", en: "yellow", hex: "#EAB308" },
+  { de: "blau", en: "blue", hex: "#2563EB" },
+  { de: "grün", en: "green", hex: "#16A34A" },
+  { de: "orange", en: "orange", hex: "#EA580C" },
+  { de: "violett / lila", en: "purple", hex: "#7C3AED" },
+  { de: "rosa", en: "pink", hex: "#F472B6" },
+  { de: "braun", en: "brown", hex: "#78350F" },
+  { de: "grau", en: "gray", hex: "#64748B" },
+  { de: "weiß", en: "white", hex: "#FFFFFF" },
+  { de: "türkis", en: "turquoise", hex: "#06B6D4" },
+];
+
+export const OPPOSITE_ADJECTIVES = [
+  { a: "groß", b: "klein", enA: "big / tall", enB: "small / short" },
+  { a: "langsam", b: "schnell", enA: "slow", enB: "fast" },
+  { a: "schwer", b: "leicht", enA: "heavy", enB: "light" },
+  { a: "sauber", b: "schmutzig", enA: "clean", enB: "dirty" },
+  { a: "nass", b: "trocken", enA: "wet", enB: "dry" },
+  { a: "offen", b: "geschlossen", enA: "open", enB: "closed" },
+  { a: "hart", b: "weich", enA: "hard", enB: "soft" },
+  { a: "rau", b: "glatt", enA: "rough (updated spelling)", enB: "smooth" },
+  { a: "voll", b: "leer", enA: "full", enB: "empty" },
+  { a: "heiß", b: "kalt", enA: "hot", enB: "cold" },
+  { a: "lang", b: "kurz", enA: "long", enB: "short" },
+  { a: "dick", b: "dünn", enA: "thick / fat", enB: "thin" },
+];
+
