@@ -59,7 +59,7 @@ export function AudioControlsBar({
                 key={opt.id}
                 type="button"
                 onClick={() => onUpdateSettings({ audioEngine: opt.id })}
-                className={`px-2 sm:px-3 py-2 sm:py-1.5 text-xs font-medium rounded-md transition-colors text-center leading-tight flex items-center justify-center sm:whitespace-nowrap cursor-pointer ${
+                className={`min-w-0 px-1.5 sm:px-3 py-2 sm:py-1.5 text-xs font-medium rounded-md transition-colors text-center leading-tight flex items-center justify-center sm:whitespace-nowrap cursor-pointer ${
                   progress.audioEngine === opt.id
                     ? "bg-white text-[#0F172A] shadow-sm"
                     : "text-[#475569] hover:text-[#0F172A]"
@@ -177,11 +177,11 @@ export function AudioControlsBar({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => onUpdateSettings({ wordLookupEnabled: !progress.wordLookupEnabled })}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors text-center whitespace-nowrap cursor-pointer ${
+            className={`min-w-0 min-h-[38px] sm:min-h-0 px-1.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors text-center leading-tight flex items-center justify-center sm:whitespace-nowrap cursor-pointer ${
               progress.wordLookupEnabled
                 ? "bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]"
                 : "bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]"
@@ -194,7 +194,7 @@ export function AudioControlsBar({
             type="button"
             onClick={() => onUpdateSettings({ wordLookupAutoSpeak: !progress.wordLookupAutoSpeak })}
             disabled={!progress.wordLookupEnabled}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+            className={`min-w-0 min-h-[38px] sm:min-h-0 px-1.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors text-center leading-tight flex items-center justify-center sm:whitespace-nowrap cursor-pointer disabled:opacity-50 ${
               progress.wordLookupAutoSpeak && progress.wordLookupEnabled
                 ? "bg-[#0F172A] border-[#0F172A] text-white"
                 : "bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]"
@@ -206,7 +206,7 @@ export function AudioControlsBar({
           <button
             type="button"
             onClick={onOpenNotesDrawer}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-xs font-medium text-[#0F172A] transition-colors text-center whitespace-nowrap tabular-nums cursor-pointer"
+            className="min-w-0 min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#1D4ED8] hover:bg-[#EFF6FF] text-[11px] sm:text-xs font-medium text-[#0F172A] transition-colors text-center leading-tight sm:whitespace-nowrap tabular-nums cursor-pointer"
           >
             <Bookmark className="w-3.5 h-3.5 text-[#1D4ED8] fill-[#DBEAFE] shrink-0" aria-hidden="true" />
             <span>Notes ({notesCount})</span>

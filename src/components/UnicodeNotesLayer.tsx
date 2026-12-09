@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Check, Trash2, X } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Bookmark, Check, Pencil, Trash2, X } from "lucide-react";
 import type { StickyNoteRecord, StudioView } from "../types/curriculum";
 import { normalizeBookmarkSlot, type UpsertNoteInput } from "../hooks/useStickyNotes";
 import { extractWordAtPoint } from "../utils/caretWordHit";
@@ -10,6 +11,8 @@ interface UnicodeNotesLayerProps {
   notes: StickyNoteRecord[];
   onUpsertNote: (input: UpsertNoteInput) => StickyNoteRecord | null;
   onDeleteNote: (noteId: string) => void;
+  externalViewNote?: StickyNoteRecord | null;
+  onClearExternalView?: () => void;
   externalEditNote: StickyNoteRecord | null;
   onClearExternalEdit: () => void;
   highlightedNoteId: string | null;
@@ -74,16 +77,24 @@ export function UnicodeNotesLayer({
   notes,
   onUpsertNote,
   onDeleteNote,
+  externalViewNote,
+  onClearExternalView,
   externalEditNote,
   onClearExternalEdit,
   highlightedNoteId,
   openCreateNonce,
 }: UnicodeNotesLayerProps) {
+  const [viewerNote, setViewerNote] = useState<StickyNoteRecord | null>(null);
   const [modalDraft, setModalDraft] = useState<DraftModalState | null>(null);
   const [pins, setPins] = useState<ComputedPin[]>([]);
 
+  const viewerNoteRef = useRef<StickyNoteRecord | null>(null);
+  viewerNoteRef.current = viewerNote;
+
   const modalDraftRef = useRef<DraftModalState | null>(null);
   modalDraftRef.current = modalDraft;
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const touchTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null);
@@ -102,9 +113,18 @@ export function UnicodeNotesLayer({
     [activeView, notes, subContext]
   );
 
+  // Open clean paper reader when external view request arrives (e.g. tapping note in Saved Notes Drawer)
+  useEffect(() => {
+    if (!externalViewNote) return;
+    setModalDraft(null);
+    setViewerNote(externalViewNote);
+    onClearExternalView?.();
+  }, [externalViewNote, onClearExternalView]);
+
   // Open editor when external jump-to/edit request arrives (e.g. from Saved Notes Drawer)
   useEffect(() => {
     if (!externalEditNote) return;
+    setViewerNote(null);
     setModalDraft({
       id: externalEditNote.id,
       view: externalEditNote.view,
@@ -120,6 +140,18 @@ export function UnicodeNotesLayer({
     });
     onClearExternalEdit();
   }, [externalEditNote, onClearExternalEdit]);
+
+  // Ensure cursor + keyboard focus lands at end of note text whenever editor modal opens
+  const isEditorOpen = modalDraft !== null;
+  useEffect(() => {
+    if (!isEditorOpen) return;
+    const el = bodyTextareaRef.current;
+    if (el && document.activeElement !== el && document.activeElement?.id !== "sticky-note-title") {
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    }
+  }, [isEditorOpen]);
 
   // Open new note anchored to current visible section when user clicks "+ New Note" in toolbar/drawer
   useEffect(() => {
@@ -199,7 +231,7 @@ export function UnicodeNotesLayer({
   // Desktop right-click + Mobile long-press blank area triggers
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
-      if (modalDraftRef.current) return;
+      if (modalDraftRef.current || viewerNoteRef.current) return;
       const opened = openBlankAreaModalAt(e.clientX, e.clientY, e.target);
       if (opened) {
         e.preventDefault();
@@ -207,7 +239,7 @@ export function UnicodeNotesLayer({
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (modalDraftRef.current || e.touches.length !== 1) return;
+      if (modalDraftRef.current || viewerNoteRef.current || e.touches.length !== 1) return;
       const target = e.target;
       if (!(target instanceof Element)) return;
       if (!target.closest("main")) return;
@@ -265,9 +297,14 @@ export function UnicodeNotesLayer({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && modalDraftRef.current) {
-        e.preventDefault();
-        saveAndCloseModal();
+      if (e.key === "Escape") {
+        if (modalDraftRef.current) {
+          e.preventDefault();
+          saveAndCloseModal();
+        } else if (viewerNoteRef.current) {
+          e.preventDefault();
+          setViewerNote(null);
+        }
       }
     };
 
@@ -291,7 +328,8 @@ export function UnicodeNotesLayer({
     };
   }, [openBlankAreaModalAt, saveAndCloseModal]);
 
-  // Compute uniform normalized section-margin bookmark pin positions
+  // Compute uniform normalized section-margin bookmark pin positions fixed in document coordinates
+  // so pins remain locked to their original section spot and scroll natively with the page.
   useEffect(() => {
     let rafId: number | null = null;
 
@@ -302,9 +340,13 @@ export function UnicodeNotesLayer({
         return;
       }
 
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const isWideGutter = vw >= 1340;
+      const rootEl = document.getElementById("notes-pin-root");
+      const rootRect = rootEl?.getBoundingClientRect();
+      const rootLeft = rootRect?.left ?? 0;
+      const rootTop = rootRect?.top ?? 0;
+      const rootWidth = rootRect?.width || window.innerWidth;
+
+      const isWideGutter = window.innerWidth >= 1480;
       const anchorEls = new Map<string, Element>();
 
       document.querySelectorAll("main [data-note-anchor]").forEach((el) => {
@@ -330,37 +372,52 @@ export function UnicodeNotesLayer({
         const rect = anchorEl.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) continue;
 
-        // Skip anchors completely outside the vertical viewport bounds
-        if (rect.bottom < -40 || rect.top > vh + 40) continue;
+        // Convert viewport rect into invariant coordinates relative to #notes-pin-root
+        const relTop = rect.top - rootTop;
+        const relBottom = rect.bottom - rootTop;
+        const relRight = rect.right - rootLeft;
 
         const sorted = [...groupNotes].sort(
           (a, b) => a.normalizedSlot - b.normalizedSlot || a.createdAt.localeCompare(b.createdAt)
         );
 
-        let lastBottom = -Infinity;
-        for (const note of sorted) {
-          const usableHeight = Math.max(48, rect.height - 52);
-          const targetTop = rect.top + 12 + (note.normalizedSlot / 8) * usableHeight;
-          const stackedTop = Math.max(targetTop, lastBottom + 36);
-          const clampedTop = Math.max(
-            Math.max(8, rect.top + 8),
-            Math.min(stackedTop, Math.min(vh - 44, rect.bottom - 38))
-          );
+        const usableHeight = Math.max(48, rect.height - 52);
+        const minTop = relTop + 8;
+        const maxTop = Math.max(minTop, relBottom - 38);
 
-          lastBottom = clampedTop;
+        // Two-pass collision resolution strictly inside [minTop, maxTop] (no viewport clamping)
+        const resolvedTops = sorted.map((note) =>
+          Math.max(minTop, Math.min(relTop + 12 + (note.normalizedSlot / 8) * usableHeight, maxTop))
+        );
+        for (let i = 1; i < resolvedTops.length; i += 1) {
+          resolvedTops[i] = Math.max(resolvedTops[i], resolvedTops[i - 1] + 36);
+        }
+        if (resolvedTops.length > 0 && resolvedTops[resolvedTops.length - 1] > maxTop) {
+          resolvedTops[resolvedTops.length - 1] = maxTop;
+          for (let i = resolvedTops.length - 2; i >= 0; i -= 1) {
+            resolvedTops[i] = Math.min(resolvedTops[i], resolvedTops[i + 1] - 36);
+          }
+          for (let i = 0; i < resolvedTops.length; i += 1) {
+            resolvedTops[i] = Math.max(minTop, resolvedTops[i]);
+          }
+        }
 
-          // Wide desktop: uniform outer-right margin gutter tab; Narrow/mobile: flush card edge index pin
-          const left = isWideGutter
-            ? Math.min(rect.right + 10, vw - 138)
-            : Math.min(rect.right - 16, vw - 36);
+        // Wide desktop: uniform outer-right margin gutter tab; Narrow/mobile: inset card edge index pin
+        const left = Math.max(
+          8,
+          isWideGutter
+            ? Math.min(relRight + 10, rootWidth - 138)
+            : Math.min(relRight - 22, rootWidth - 40)
+        );
 
+        sorted.forEach((note, idx) => {
           nextPins.push({
             note,
-            top: Math.round(clampedTop),
+            top: Math.round(resolvedTops[idx]),
             left: Math.round(left),
             isWideGutter,
           });
-        }
+        });
       }
 
       setPins(nextPins);
@@ -382,14 +439,12 @@ export function UnicodeNotesLayer({
       mutObs.observe(mainEl, { childList: true, subtree: true });
     }
 
-    window.addEventListener("scroll", scheduleRecompute, { passive: true });
     window.addEventListener("resize", scheduleRecompute, { passive: true });
 
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       resizeObs.disconnect();
       mutObs.disconnect();
-      window.removeEventListener("scroll", scheduleRecompute);
       window.removeEventListener("resize", scheduleRecompute);
     };
   }, [visibleViewNotes]);
@@ -404,29 +459,15 @@ export function UnicodeNotesLayer({
             key={note.id}
             type="button"
             data-note-ui="true"
-            onClick={() =>
-              setModalDraft({
-                id: note.id,
-                view: note.view,
-                subContext: note.subContext,
-                anchorId: note.anchorId,
-                anchorLabel: note.anchorLabel,
-                yRatio: note.yRatio,
-                normalizedSlot: note.normalizedSlot,
-                title: note.title,
-                body: note.body,
-                createdAt: note.createdAt,
-                updatedAt: note.updatedAt,
-              })
-            }
+            onClick={() => setViewerNote(note)}
             title={`${note.anchorLabel}: ${note.title || note.body}`}
             aria-label={`Open note bookmark in ${note.anchorLabel}`}
             style={{
-              position: "fixed",
+              position: "absolute",
               top: `${top}px`,
               left: `${left}px`,
             }}
-            className={`z-30 transition-all cursor-pointer group ${
+            className={`z-30 transition-colors cursor-pointer group ${
               isWideGutter
                 ? `w-[126px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border shadow-sm text-left ${
                     isHighlighted
@@ -458,6 +499,85 @@ export function UnicodeNotesLayer({
           </button>
         );
       })}
+
+      {/* Existing Note Reader: Warm Yellowish Off-White Note Paper (Near Full Screen on Mobile) */}
+      {viewerNote && !modalDraft && (
+        <div
+          data-note-ui="true"
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-6"
+          onClick={() => setViewerNote(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Study Note Paper"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full h-[90dvh] sm:h-auto sm:min-h-[420px] sm:max-h-[84vh] sm:max-w-xl bg-[#FDF9E4] border border-[#E6DEB8] rounded-xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+          >
+            <button
+              type="button"
+              onClick={() => setViewerNote(null)}
+              aria-label="Close note paper"
+              className="absolute top-3 right-3 z-10 p-1.5 rounded-lg text-[#78716C] hover:text-[#1C1917] hover:bg-[#F3EBC5]/70 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Clean distraction-free paper text area */}
+            <div className="flex-1 overflow-y-auto px-6 pt-7 pb-6 sm:px-8 sm:pt-8">
+              {viewerNote.title.trim() && (
+                <h2 className="font-notes text-lg font-semibold text-[#1C1917] pr-8 mb-3 break-words">
+                  {viewerNote.title}
+                </h2>
+              )}
+              <div
+                className={`font-notes text-[16px] leading-[1.85] text-[#1C1917] whitespace-pre-wrap break-words ${
+                  !viewerNote.title.trim() ? "pr-7" : ""
+                }`}
+              >
+                {viewerNote.body.trim() || viewerNote.title.trim()}
+              </div>
+            </div>
+
+            {/* Minimal bottom bar with small Edit icon button */}
+            <div className="px-5 py-3 sm:px-7 border-t border-[#ECE3BC]/80 bg-[#FAF3D3]/60 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  const noteToEdit = viewerNote;
+                  flushSync(() => {
+                    setViewerNote(null);
+                    setModalDraft({
+                      id: noteToEdit.id,
+                      view: noteToEdit.view,
+                      subContext: noteToEdit.subContext,
+                      anchorId: noteToEdit.anchorId,
+                      anchorLabel: noteToEdit.anchorLabel,
+                      yRatio: noteToEdit.yRatio,
+                      normalizedSlot: noteToEdit.normalizedSlot,
+                      title: noteToEdit.title,
+                      body: noteToEdit.body,
+                      createdAt: noteToEdit.createdAt,
+                      updatedAt: noteToEdit.updatedAt,
+                    });
+                  });
+                  const el = bodyTextareaRef.current;
+                  if (el) {
+                    el.focus();
+                    const len = el.value.length;
+                    el.setSelectionRange(len, len);
+                  }
+                }}
+                aria-label="Edit note"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DED5AA] bg-[#FEFCE8] hover:bg-[#F5EECA] text-xs font-medium text-[#44403C] transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Unicode & Burmese Sticky Note Modal (Auto-Saves on Close) */}
       {modalDraft && (
@@ -523,6 +643,7 @@ export function UnicodeNotesLayer({
                   Unicode Note Content (Auto-saved when closed)
                 </label>
                 <textarea
+                  ref={bodyTextareaRef}
                   id="sticky-note-body"
                   autoFocus
                   rows={6}

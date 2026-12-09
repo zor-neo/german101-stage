@@ -11,7 +11,18 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y pinch-zoom;
+    width: 100%;
     max-width: 100%;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y pinch-zoom;
   }
 
   h1, h2, h3, .font-display {

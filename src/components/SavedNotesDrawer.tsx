@@ -8,6 +8,7 @@ interface SavedNotesDrawerProps {
   notes: StickyNoteRecord[];
   activeView: StudioView;
   onJumpToNote: (note: StickyNoteRecord) => void;
+  onOpenNote: (note: StickyNoteRecord) => void;
   onEditNote: (note: StickyNoteRecord) => void;
   onDeleteNote: (noteId: string) => void;
   onCreateNoteHere: () => void;
@@ -41,6 +42,7 @@ export function SavedNotesDrawer({
   notes,
   activeView,
   onJumpToNote,
+  onOpenNote,
   onEditNote,
   onDeleteNote,
   onCreateNoteHere,
@@ -215,17 +217,26 @@ export function SavedNotesDrawer({
                   </span>
                 </div>
 
-                {note.title && (
-                  <h3 className="font-notes text-sm font-semibold text-[#0F172A] break-words">
-                    {note.title}
-                  </h3>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenNote(note);
+                  }}
+                  className="w-full text-left space-y-1.5 cursor-pointer group"
+                >
+                  {note.title && (
+                    <h3 className="font-notes text-sm font-semibold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors break-words">
+                      {note.title}
+                    </h3>
+                  )}
 
-                {note.body && (
-                  <p className="font-notes text-[13px] text-[#334155] whitespace-pre-wrap break-words line-clamp-5">
-                    {note.body}
-                  </p>
-                )}
+                  {note.body && (
+                    <p className="font-notes text-[13px] text-[#334155] whitespace-pre-wrap break-words line-clamp-5">
+                      {note.body}
+                    </p>
+                  )}
+                </button>
 
                 <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
                   <button

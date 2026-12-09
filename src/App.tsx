@@ -23,6 +23,7 @@ export default function App() {
   const [practiceCustomWord, setPracticeCustomWord] = useState<string | null>(null);
 
   const [isNotesDrawerOpen, setIsNotesDrawerOpen] = useState(false);
+  const [externalViewNote, setExternalViewNote] = useState<StickyNoteRecord | null>(null);
   const [externalEditNote, setExternalEditNote] = useState<StickyNoteRecord | null>(null);
   const [highlightedNoteId, setHighlightedNoteId] = useState<string | null>(null);
   const [openCreateNonce, setOpenCreateNonce] = useState(0);
@@ -114,7 +115,9 @@ export default function App() {
         document.querySelector("main");
       if (anchorEl) {
         const rect = anchorEl.getBoundingClientRect();
-        const absTop = window.scrollY + rect.top + note.yRatio * Math.max(120, rect.height) - 180;
+        const usableHeight = Math.max(48, rect.height - 52);
+        const pinOffset = 12 + (note.normalizedSlot / 8) * usableHeight;
+        const absTop = window.scrollY + rect.top + pinOffset - 180;
         window.scrollTo({ top: Math.max(0, absTop), behavior: "smooth" });
       }
       window.setTimeout(() => {
@@ -131,7 +134,7 @@ export default function App() {
         : undefined;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+    <div id="notes-pin-root" className="relative min-h-screen w-full max-w-full overflow-x-clip overscroll-x-none flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Top Bar Contract: Zone 1 (Wordmark) — Zone 2 (Nav Links) — Zone 3 (1 Primary Action) */}
       <header className="bg-white border-b border-[#E2E8F0]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-8">
@@ -338,6 +341,8 @@ export default function App() {
         notes={notes}
         onUpsertNote={upsertNote}
         onDeleteNote={deleteNote}
+        externalViewNote={externalViewNote}
+        onClearExternalView={() => setExternalViewNote(null)}
         externalEditNote={externalEditNote}
         onClearExternalEdit={() => setExternalEditNote(null)}
         highlightedNoteId={highlightedNoteId}
@@ -350,6 +355,18 @@ export default function App() {
         notes={notes}
         activeView={activeView}
         onJumpToNote={handleJumpToNote}
+        onOpenNote={(note) => {
+          setActiveView(note.view);
+          if (note.view === "curriculum" && note.subContext) {
+            setSelectedUnitId(note.subContext);
+          } else if (
+            note.view === "grammar" &&
+            (note.subContext === "articles" || note.subContext === "syntax" || note.subContext === "reference")
+          ) {
+            setGrammarTab(note.subContext);
+          }
+          setExternalViewNote(note);
+        }}
         onEditNote={(note) => {
           setActiveView(note.view);
           if (note.view === "curriculum" && note.subContext) {
